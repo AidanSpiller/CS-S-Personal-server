@@ -1,0 +1,24 @@
+[Unit]
+Description=CS:S surf server
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=15
+
+[Service]
+User=surf
+Group=surf
+ExecStart=/opt/css-surf/app/surfctl run
+ExecStop=/opt/css-surf/app/surfctl quit
+ExecStopPost=/opt/css-surf/app/surfctl exited
+Restart=always
+# The game writes its own log (cstrike/console.log); a second copy in the journal is only noise.
+StandardOutput=null
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

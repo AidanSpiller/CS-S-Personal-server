@@ -1,0 +1,31 @@
+{
+  "_comment": "Exact versions this server is built from. Every download is checked against its sha256. To move to a newer version change url + sha256, then run: surfctl update --mods",
+  "metamod": {
+    "version": "1.12.0-git1231",
+    "url": "https://mms.alliedmods.net/mmsdrop/1.12/mmsource-1.12.0-git1231-linux.tar.gz",
+    "sha256": "12605ab107b2dbf0c3820b48c37b0e5fc0dde92acbb8d7282e6a92d06aa36a74"
+  },
+  "sourcemod": {
+    "version": "1.12.0-git7265",
+    "url": "https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-linux.tar.gz",
+    "sha256": "10e91e2baf0417eb8ee1d2a378f2fc7e4375741fb823773f89f80ce85b277e49"
+  },
+  "surftimer": {
+    "version": "1.0.7-71e4beb6",
+    "url": "https://github.com/bhopppp/Shavit-Surf-Timer/archive/71e4beb680407870239c9fd889ac5d29d527536d.tar.gz",
+    "sha256": "0ebb33559fd39fb16355447fd28c2b7eab9d021a7122f850a5e41169a51494d3",
+    "vendor": "surftimer-71e4beb6.tar.gz"
+  },
+  "eventqueuefix": {
+    "version": "1.4.0",
+    "url": "https://github.com/hermansimensen/eventqueue-fix/releases/download/1.4.0/eventqueuefix.zip",
+    "sha256": "96c67985de4ae451fcad7a14ea82e4b7d81e24cf810de364cf6d6ec6c8d0306d",
+    "vendor": "eventqueuefix.zip"
+  },
+  "closestpos": {
+    "version": "1.1.1",
+    "url": "https://github.com/rtldg/sm_closestpos/releases/download/v1.1.1/sm_closestpos-sm1.10-ubuntu-20.04-b0a9b88.zip",
+    "sha256": "748eebfabe830aa63f5ac94438d05b1394df7ae2fe99049437cecd82857f0106",
+    "vendor": "closestpos-1.1.1.zip"
+  }
+}

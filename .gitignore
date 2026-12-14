@@ -1,0 +1,17 @@
+# Too big for GitHub, or private. Maps belong in the css-fastdl repo, compressed as .bsp.bz2.
+*.bsp
+*.bsp.bz2
+*.nav
+*.vpk
+*.dem
+*.qcow2
+/cstrike/
+/steamcmd/
+backups/
+surf.conf
+*.sq3
+*.sq3-*
+*.log
+__pycache__/
+*.pyc
+*.smx

@@ -1,0 +1,203 @@
+"""python3 -m unittest discover -s tests   (no server needed)"""
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from surfkit import backup, config, issues, maps, mods, ops, server  # noqa: E402
+from surfkit.util import SurfError, sha256  # noqa: E402
+
+
+def cfg(tmp, **kw):
+    c = config.Config({"ROOT": f"{tmp}/root", "STATE": f"{tmp}/state", "RCON_PASSWORD": "x", "JOIN_PASSWORD": "y", **kw})
+    for p in (c.state, c.maps, c.sm / "logs", c.sm / "data", c.sm / "configs", c.game / "cfg"):
+        p.mkdir(parents=True, exist_ok=True)
+    return c
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.c = cfg(t.name)
+
+
+class Settings(Base):
+    def test_round_trip_keeps_comments_and_odd_characters(self):
+        with mock.patch.object(config, "CONF", Path(self.c.state) / "surf.conf"):
+            config.CONF.write_text("# note\nHOSTNAME='A'\nPORT=27016\n")
+            config.Config.load().set(HOSTNAME="It's $HOME \"x\" #1", NEW="1")
+            c = config.Config.load()
+            self.assertEqual(c["HOSTNAME"], "It's $HOME \"x\" #1")
+            self.assertEqual(c.port, 27016)
+            self.assertIn("# note", config.CONF.read_text())
+
+    def test_hostname_cannot_inject_console_commands(self):
+        c = config.Config({**self.c.values, "HOSTNAME": 'x"; quit\nrcon_password hacked'})
+        (c.maps / "surf_beginner.bsp").touch()
+        server.prepare(c)
+        lines = (c.game / "cfg/server.cfg").read_text().splitlines()
+        self.assertIn('hostname "x quitrcon_password hacked"', lines)
+
+    def test_password(self):
+        h = ops.hash_password("correct horse")
+        self.assertTrue(ops.check_password("correct horse", h))
+        self.assertFalse(ops.check_password("wrong", h))
+        self.assertFalse(ops.check_password("x", "garbage"))
+
+
+class StartMap(Base):
+    def setUp(self):
+        super().setUp()
+        for m in ("surf_beginner", "surf_bad"):
+            (self.c.maps / f"{m}.bsp").touch()
+        (self.c.sm / "data/surf_lastmap.txt").write_text("surf_bad\n")
+
+    def test_returns_to_last_map(self):
+        server.event(self.c, "crash", map="surf_bad")
+        self.assertEqual(server.prepare(self.c), "surf_bad")
+
+    def test_gives_up_on_a_map_after_three_crashes(self):
+        for _ in range(3):
+            server.event(self.c, "crash", map="surf_bad")
+        self.assertEqual(server.prepare(self.c), "surf_beginner")
+
+    def test_crash_before_the_log_exists_still_counts_for_the_map(self):
+        with mock.patch.dict("os.environ", {"SERVICE_RESULT": "signal", "EXIT_CODE": "killed", "EXIT_STATUS": "SEGV"}):
+            server.exited(self.c)
+        self.assertEqual(server.recent_crashes(self.c, "surf_bad"), 1)
+
+    def test_requested_stop_is_not_a_crash(self):
+        with mock.patch.dict("os.environ", {"SERVICE_RESULT": "signal", "MAINPID": ""}), \
+                mock.patch.object(server, "rcon", side_effect=server.RconError("down")):
+            server.quit_server(self.c)
+            server.exited(self.c)
+        self.assertEqual(server.events(self.c, 0), [])
+
+    def test_old_crashes_do_not_count(self):
+        with mock.patch("time.time", return_value=time.time() - 3600):
+            for _ in range(5):
+                server.event(self.c, "crash", map="surf_bad")
+        self.assertEqual(server.prepare(self.c), "surf_bad")
+
+
+class Deploy(Base):
+    def stage(self, files):
+        d = Path(tempfile.mkdtemp(dir=self.c.state))
+        for rel, text in files.items():
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text(text)
+        return d
+
+    def read(self, rel):
+        return (self.c.game / rel).read_text()
+
+    def test_edited_configs_survive_and_plugins_are_replaced(self):
+        conf, plug, ours = "addons/sourcemod/configs/a.cfg", "addons/sourcemod/plugins/p.smx", "cfg/surf/overrides.cfg"
+        mods.deploy(self.c, self.stage({conf: "v1", plug: "v1", ours: "v1", "addons/old.txt": "x"}))
+        for rel in (conf, plug, ours):
+            (self.c.game / rel).write_text("mine")
+        mods.deploy(self.c, self.stage({conf: "v2", plug: "v2", ours: "v2"}))
+        self.assertEqual([self.read(conf), self.read(conf + ".new"), self.read(plug), self.read(ours)], ["mine", "v2", "v2", "v2"])
+        self.assertFalse((self.c.game / "addons/old.txt").exists())
+
+    def test_untouched_config_is_updated(self):
+        rel = "addons/sourcemod/configs/a.cfg"
+        mods.deploy(self.c, self.stage({rel: "v1"}))
+        mods.deploy(self.c, self.stage({rel: "v2"}))
+        self.assertEqual(self.read(rel), "v2")
+
+    def test_vendored_files_match_their_checksums(self):
+        for v in mods.versions().values():
+            if "vendor" in v:
+                self.assertEqual(sha256(config.APP / "vendor" / v["vendor"]), v["sha256"])
+
+
+class Problems(Base):
+    def log(self, *lines):
+        at = datetime.now().strftime("%m/%d/%Y - %H:%M:%S")
+        return "\n".join(f"L {at}: {l}" for l in lines)
+
+    def test_groups_repeats_and_names_the_plugin(self):
+        found = issues.sourcemod_errors(self.log(
+            "SourceMod error session started", 'Info (map "surf_x") (file "y")',
+            "[SM] Exception reported: Client 4 is not in game", "[SM] Blaming: foo.smx", "[SM] Call stack trace:", "[SM]   [0] GetClientName",
+            "[SM] Exception reported: Client 9 is not in game", "[SM] Blaming: foo.smx",
+            "[bar.smx] Failed to get address for X"))
+        self.assertEqual([(i["title"], i["count"]) for i in found], [("foo.smx reported an error", 2), ("bar.smx reported an error", 1)])
+        self.assertIn("GetClientName", found[0]["where"])
+        self.assertIn("update", found[1]["hint"].lower())
+
+    def test_dismissed_problem_returns_only_if_it_happens_again(self):
+        f = self.c.sm / "logs/errors_1.log"
+        f.write_text(self.log("[bar.smx] broke"))
+        with mock.patch.object(issues, "live", return_value=[]):
+            first = issues.collect(self.c, None, {})
+            issues.dismiss(self.c, first[0]["id"])
+            self.assertEqual(issues.collect(self.c, None, {}), [])
+            with mock.patch.object(issues, "from_logs", return_value=[{**first[0], "last": time.time() + 5}]):
+                self.assertEqual(len(issues.collect(self.c, None, {})), 1)
+
+    def live(self, remote, **st):
+        base = {"map": "surf_a", "plugin": True, "timer": True, "start": True, "end": True, "uptime": 60, "timelimit": 0, "broken": ""}
+        with mock.patch.object(issues, "_cached", side_effect=lambda key, seconds, fn: remote if key == "fastdl" else None):
+            return [i["title"] for i in issues.live(self.c, {**base, **st}, {"ActiveState": "active"})]
+
+    def test_restart_is_not_a_problem_but_a_hang_is(self):
+        def titles(state, seconds_ago):
+            started = str(int((time.monotonic() - seconds_ago) * 1e6))
+            with mock.patch.object(issues, "_cached", return_value=None), mock.patch.object(issues, "_last_answer", 0.0):
+                return [i["title"] for i in issues.live(self.c, None, {"ActiveState": state, "ActiveEnterTimestampMonotonic": started})]
+        self.assertEqual(titles("deactivating", 500), [])
+        self.assertEqual(titles("active", 20), [])
+        self.assertEqual(titles("active", 90), ["The server is not answering"])
+        self.assertEqual(titles("failed", 5), ["The server is stopped"])
+        self.assertEqual(titles("inactive", 5), ["The server is stopped"])
+
+    def test_unreachable_internet_does_not_hold_up_the_panel(self):
+        def slow():
+            time.sleep(0.5)
+            raise OSError("offline")
+        with mock.patch.object(issues, "BACKGROUND", True), mock.patch.dict(issues._slow, clear=True):
+            t = time.time()
+            self.assertIsNone(issues._cached("k", 60, slow))
+            self.assertIsNone(issues._cached("k", 60, slow))
+            self.assertLess(time.time() - t, 0.3)
+            time.sleep(0.8)
+            self.assertIsInstance(issues._cached("k", 60, slow), OSError)
+        self.assertEqual(self.live(OSError("offline")), ["Could not check the FastDL repo"])
+
+    def test_live_checks(self):
+        self.assertEqual(self.live({"surf_a": 1}), [])
+        self.assertEqual(self.live({}), ["surf_a is not on FastDL"])
+        self.assertEqual(self.live({"surf_A": 1}), ["Map name differs from FastDL"])
+        self.assertEqual(self.live({"surf_a": 1}, start=False), ["surf_a has no timer zones"])
+        self.assertEqual(self.live({"surf_a": 1}, start=False, uptime=3), [])
+        self.assertEqual(self.live({"surf_a": 1}, broken="x.smx"), ["Some plugins failed to load"])
+        self.assertEqual(self.live({"surf_a": 1}, timelimit=30), ["A time limit is active"])
+
+
+class Names(Base):
+    def test_steam_ids(self):
+        for text in ("STEAM_1:1:23", "[U:1:47]", "76561197960265775", "https://steamcommunity.com/profiles/76561197960265775/"):
+            self.assertEqual(ops.steam2(text), "STEAM_0:1:23")
+        with self.assertRaises(SurfError):
+            ops.steam2('x" "99:z')
+
+    def test_bad_map_names_never_reach_the_network(self):
+        for bad in ("../x", "a b", "", "x;quit", "/etc/passwd"):
+            with self.assertRaises(SurfError), mock.patch.object(maps, "open_url", side_effect=AssertionError):
+                maps.install(self.c, bad)
+
+    def test_restore_rejects_paths(self):
+        with self.assertRaises(SurfError):
+            backup.restore(self.c, "../data-x.tar.gz")
+
+
+if __name__ == "__main__":
+    unittest.main()

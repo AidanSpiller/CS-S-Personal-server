@@ -1,0 +1,8 @@
+[Unit]
+Description=Nightly backup of the CS:S surf server
+
+[Service]
+Type=oneshot
+User=surf
+Group=surf
+ExecStart=/opt/css-surf/app/surfctl scheduled-backup

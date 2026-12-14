@@ -1,0 +1,4 @@
+# Keep Linux line endings even when cloned on Windows, or the scripts will not run.
+* text=auto eol=lf
+*.zip binary
+*.gz binary

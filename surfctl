@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""surfctl - manage the CS:S surf server from the command line. Run as the surf user (or with sudo)."""
+import argparse
+import getpass
+import os
+import pwd
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+from surfkit import backup, issues, maps, ops, server  # noqa: E402
+from surfkit.config import Config  # noqa: E402
+from surfkit.rcon import RconError  # noqa: E402
+from surfkit.util import SurfError, say  # noqa: E402
+
+
+def load_config():
+    try:
+        return Config.load()
+    except PermissionError:
+        raise SurfError("no access to the settings, run this with sudo") from None
+
+
+def become(uid):
+    """Files must stay owned by the user they belong to, so never work on them as root."""
+    if os.geteuid() == 0 and uid != 0:
+        p = pwd.getpwuid(uid)
+        os.initgroups(p.pw_name, p.pw_gid)
+        os.setgid(p.pw_gid)
+        os.setuid(p.pw_uid)
+        os.environ.update(HOME=p.pw_dir, USER=p.pw_name)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="surfctl", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
+
+    def cmd(name, help_, *args):
+        s = sub.add_parser(name, help=help_)
+        for a, kw in args:
+            s.add_argument(a, **kw)
+
+    cmd("status", "what the server is doing, and current problems")
+    for c in ("start", "stop", "restart"):
+        cmd(c, f"{c} the server")
+    cmd("map", "switch to a map", ("name", {}))
+    cmd("maps", "list installed maps")
+    cmd("sync-maps", "install every map from the FastDL repo that is missing here")
+    cmd("install-map", "install one map from the FastDL repo", ("name", {}))
+    cmd("rcon", "run a server console command", ("command", {"nargs": "+"}))
+    cmd("backup", "save records, replays, zones and your settings")
+    cmd("backups", "list backups")
+    cmd("restore", "put a backup back", ("name", {}))
+    cmd("update", "update CS:S and the mods, undone automatically if it fails",
+        ("--game", {"action": "store_true", "help": "only CS:S"}), ("--mods", {"action": "store_true", "help": "only the mods"}))
+    cmd("admin", "add or remove an in-game admin", ("action", {"choices": ["add", "remove", "list"]}), ("steamid", {"nargs": "?"}))
+    cmd("panel-password", "set the web panel password")
+    cmd("fastdl-pack", "compress the timer's sounds and graphics for the FastDL repo", ("folder", {}))
+    cmd("setup", "first install (used by install.sh)")
+    for c in ("run", "quit", "exited", "scheduled-backup"):
+        cmd(c, "used by systemd")
+    a = p.parse_args()
+
+    cfg = load_config()
+    if a.cmd == "fastdl-pack":      # writes to a folder of whoever typed the command
+        become(int(os.environ.get("SUDO_UID", "0")))
+        return ops.fastdl_pack(cfg, Path(a.folder).resolve())
+    if not cfg.state.is_dir():
+        raise SurfError("not installed yet, run install.sh first")
+    become(cfg.state.stat().st_uid)
+    os.chdir(cfg.state)             # the folder sudo was typed in may be private
+    cfg = load_config()
+
+    if a.cmd == "run":
+        server.run(cfg)
+    elif a.cmd == "quit":
+        server.quit_server(cfg)
+    elif a.cmd == "exited":
+        server.exited(cfg)
+    elif a.cmd == "setup":
+        ops.setup(cfg)
+    elif a.cmd == "status":
+        service = server.service_state()
+        try:
+            st = server.status(cfg)
+            say(f"{st['map']}  players: {len(st['players'])}  join: connect {st['address']}")
+            for pl in st["players"]:
+                say(f"  {pl['name']}  {pl['steamid']}")
+        except RconError as e:
+            st = None
+            say(f"service {service.get('ActiveState')}: {e}")
+        for i in issues.collect(cfg, st, service):
+            say(f"[{i['severity']}] {i['title']}: {i['detail']}" + (f" (x{i['count']})" if i["count"] > 1 else ""))
+            if i["hint"]:
+                say(f"    {i['hint']}")
+    elif a.cmd in ("start", "stop", "restart"):
+        server.systemctl(a.cmd)
+        if a.cmd != "stop":
+            say(f"Running {server.wait_healthy(cfg)['map']}")
+    elif a.cmd == "map":
+        server.change_map(cfg, a.name)
+        say(f"Now on {a.name}")
+    elif a.cmd == "maps":
+        zones = maps.zone_info(cfg)
+        for m in maps.installed(cfg):
+            z = zones.get(m.lower(), {})
+            say(f"{m:32} " + (("staged, %d stages" % z["stages"] if z["stages"] > 1 else "linear") if z.get("zoned") else "NO ZONES"))
+    elif a.cmd == "sync-maps":
+        maps.sync(cfg)
+    elif a.cmd == "install-map":
+        say("installed" if maps.install(cfg, a.name) else "already installed")
+    elif a.cmd == "rcon":
+        say(server.rcon(cfg, " ".join(a.command)))
+    elif a.cmd == "backup":
+        backup.backup_data(cfg)
+    elif a.cmd == "scheduled-backup":
+        if cfg.db.exists():
+            backup.backup_data(cfg, "daily")
+    elif a.cmd == "backups":
+        for b in backup.listing(cfg):
+            say(f"{b['name']}  {b['size'] / 1e6:.1f} MB")
+    elif a.cmd == "restore":
+        ops.restore(cfg, a.name)
+    elif a.cmd == "update":
+        both = not (a.game or a.mods)
+        ops.update(cfg, game=a.game or both, with_mods=a.mods or both)
+    elif a.cmd == "admin":
+        if a.action == "list":
+            say("\n".join(ops.admins(cfg)) or "no admins yet")
+        elif not a.steamid:
+            raise SurfError("give a Steam ID")
+        else:
+            say(f"{a.action}: {ops.set_admin(cfg, a.steamid, a.action == 'add')}")
+    elif a.cmd == "panel-password":
+        pw = getpass.getpass("New panel password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+        if len(pw) < 8:
+            raise SurfError("use at least 8 characters")
+        cfg.set(PANEL_PASSWORD_HASH=ops.hash_password(pw))
+        say("Saved. Takes effect right away.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (SurfError, RconError) as e:
+        sys.exit(f"surfctl: {e}")
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:     # output piped into something like head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

@@ -1,0 +1,16 @@
+[Unit]
+Description=CS:S surf server web panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=surf
+Group=surf
+ExecStart=/usr/bin/python3 /opt/css-surf/app/panel/app.py
+Restart=always
+RestartSec=3
+# Updates started from the panel run inside this service, so stopping it must not cut them short at once.
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surf server</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Surf server</h1>
+  <label for="password">Panel password</label>
+  <input id="password" type="password" autocomplete="current-password" required autofocus>
+  <button class="primary">Sign in</button>
+  <p id="login-error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <div class="title">
+      <h1 id="hostname">Surf server</h1>
+      <p id="status" aria-live="polite"></p>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="overview">Overview</button>
+      <button role="tab" data-tab="maps">Maps</button>
+      <button role="tab" data-tab="records">Records</button>
+      <button role="tab" data-tab="console">Console</button>
+      <button role="tab" data-tab="maintenance">Maintenance</button>
+    </nav>
+    <button id="logout" class="quiet">Sign out</button>
+  </header>
+
+  <div id="job" hidden>
+    <div><strong id="job-title"></strong> <span id="job-state"></span></div>
+    <pre id="job-log" hidden></pre>
+    <button id="job-toggle" class="quiet">Show output</button>
+    <button id="job-close" class="quiet">Close</button>
+  </div>
+
+  <main>
+    <section data-page="overview">
+      <div class="columns">
+        <div>
+          <h2>Problems <span id="problem-count" class="muted"></span></h2>
+          <div id="issues"></div>
+          <h2>Players <span id="player-count" class="muted"></span></h2>
+          <div id="players"></div>
+        </div>
+        <aside>
+          <h2>Change map</h2>
+          <input id="map-filter" type="search" placeholder="Find a map" aria-label="Find a map">
+          <ul id="map-pick"></ul>
+          <h2>Join</h2>
+          <div id="join"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section data-page="maps" hidden>
+      <div class="bar">
+        <h2>Maps</h2>
+        <button id="maps-refresh">Check FastDL again</button>
+        <button id="maps-all" class="primary">Install all new maps</button>
+      </div>
+      <p id="maps-note" class="muted"></p>
+      <div class="scroll"><table id="maps-table"></table></div>
+    </section>
+
+    <section data-page="records" hidden>
+      <div class="bar">
+        <h2>Records</h2>
+        <label for="records-map" class="muted">Map</label>
+        <select id="records-map"></select>
+      </div>
+      <div id="boards"></div>
+      <h2>Latest server records</h2>
+      <div class="scroll"><table id="recent"></table></div>
+    </section>
+
+    <section data-page="console" hidden>
+      <h2>Console</h2>
+      <pre id="console" tabindex="0" aria-label="Server console output"></pre>
+      <form id="command" class="bar">
+        <input id="command-text" autocomplete="off" spellcheck="false" placeholder="Server command, for example: sm_settier 2" aria-label="Server command">
+        <button class="primary">Run</button>
+      </form>
+    </section>
+
+    <section data-page="maintenance" hidden>
+      <div class="columns even">
+        <div>
+          <h2>Server</h2>
+          <div class="bar" id="server-actions">
+            <button data-action="start">Start</button>
+            <button data-action="restart">Restart</button>
+            <button data-action="stop">Stop</button>
+          </div>
+          <h2>Update</h2>
+          <p class="muted">Makes a backup, updates CS:S and the mods, then checks that the timer runs. If it does not, the old mods are put back.</p>
+          <button id="update">Update now</button>
+          <dl id="versions"></dl>
+          <h2>Admins</h2>
+          <ul id="admins" class="plain"></ul>
+          <form id="admin-add" class="bar">
+            <input id="admin-id" placeholder="Steam ID or profile link" aria-label="Steam ID or profile link">
+            <button>Add admin</button>
+          </form>
+        </div>
+        <div>
+          <div class="bar"><h2>Backups</h2><button id="backup">Back up now</button></div>
+          <p class="muted">Records, replays, zones, admins and your own settings. One is made every night.</p>
+          <div class="scroll"><table id="backups"></table></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

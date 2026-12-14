@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""TEST ONLY: just enough systemctl to run our units inside a container without systemd."""
+import os, re, signal, subprocess, sys, time, json
+os.environ['SURF_USER']='root'; D='/run/fake-systemd'; os.makedirs(D, exist_ok=True)
+def unit(n):
+    u={}
+    for l in open('/etc/systemd/system/'+n):
+        if '=' in l and not l.startswith('#'):
+            k,v=l.strip().split('=',1); u[k]=v
+    return u
+def st(n):
+    try: return json.load(open(f'{D}/{n}.json'))
+    except Exception: return {'state':'inactive','restarts':0,'sup':0,'main':0}
+def put(n,s): json.dump(s,open(f'{D}/{n}.tmp','w')); os.replace(f'{D}/{n}.tmp',f'{D}/{n}.json')
+def alive(p):
+    try: os.kill(p,0); return open(f'/proc/{p}/stat').read().split(')')[1].split()[0]!='Z'
+    except Exception: return False
+def supervise(n):
+    u=unit(n); restarts=0
+    while True:
+        log=open(f'/var/log/{n}.log','ab')
+        p=subprocess.Popen(u['ExecStart'].split(),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+        put(n,{'state':'active','restarts':restarts,'sup':os.getpid(),'main':p.pid}); rc=p.wait()
+        stopping=os.path.exists(f'{D}/{n}.stop')
+        env=dict(os.environ,SERVICE_RESULT='success' if rc==0 else ('signal' if rc<0 else 'exit-code'),EXIT_CODE='exited' if rc>=0 else 'killed',EXIT_STATUS=str(rc if rc>=0 else signal.Signals(-rc).name[3:]))
+        if 'ExecStopPost' in u: subprocess.run(u['ExecStopPost'].split(),env=env,stdout=log,stderr=log)
+        if stopping: os.unlink(f'{D}/{n}.stop'); put(n,{'state':'inactive','restarts':restarts,'sup':0,'main':0}); return
+        restarts+=1; put(n,{'state':'activating','restarts':restarts,'sup':os.getpid(),'main':0}); time.sleep(int(u.get('RestartSec',1)))
+def start(n):
+    s=st(n)
+    if s['sup'] and alive(s['sup']): return
+    if n.endswith('.timer'): return
+    if os.fork()==0:
+        os.setsid(); dn=os.open('/dev/null',os.O_RDWR); [os.dup2(dn,i) for i in(0,1,2)]
+        if os.fork()==0: supervise(n)
+        os._exit(0)
+    os.wait(); time.sleep(.6)
+def stop(n):
+    s=st(n)
+    if not(s['sup'] and alive(s['sup'])): return
+    open(f'{D}/{n}.stop','w').close(); u=unit(n)
+    if 'ExecStop' in u: subprocess.run(u['ExecStop'].split(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    end=time.time()+int(u.get('TimeoutStopSec',10)); termed=False
+    while alive(st(n)['sup'] or 0) and time.time()<end+5:
+        m=st(n)['main']
+        if m and alive(m) and not termed and ('ExecStop' not in u or time.time()>end): os.kill(m,signal.SIGTERM); termed=True
+        time.sleep(.3)
+a=[x for x in sys.argv[1:] if not x.startswith('-')]; act=a[0]; names=a[1:]
+if act=='show':
+    s=st(names[0]); sup=s['sup'] and alive(s['sup'])
+    print('ActiveState='+(s['state'] if sup else 'inactive')); print('SubState=x'); print('NRestarts=%d'%s['restarts'])
+for n in names if act in('start','stop','restart') else []:
+    if act!='start': stop(n)
+    if act!='stop': start(n)
