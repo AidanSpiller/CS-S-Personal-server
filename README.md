@@ -72,6 +72,7 @@ back only if it happens again.
 | `!replay` | Menu with all replays |
 | `!rank`, `!top`, `!rr` | Ranks and the latest records |
 | `!spec`, `!hide`, `!hud`, `!nc` | Spectate, hide players, HUD options, noclip |
+| `!chud` | Coloured speed, time and time difference on screen: switch on or off, move, recolour |
 
 A run that used `!tele` or noclip is practice and never counts as a record.
 

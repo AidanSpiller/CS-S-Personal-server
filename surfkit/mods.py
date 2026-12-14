@@ -132,6 +132,13 @@ def build(cfg):
             raise SurfError("could not switch off the TAS style: the timer's styles file changed layout")
         styles.write_text(text)
 
+        # The timer's hint box already shows the time; the coloured one is drawn right on top of it.
+        hud = sm / "configs/shavit-coloredhud.cfg"
+        text, n = re.subn(r'("Timer"\s*\{\s*"enabled"\s+)"1"', r'\1"0"', hud.read_text())
+        if n != 1:
+            say("  could not switch off the second on-screen timer, players can do it with !ctimer")
+        hud.write_text(text)
+
         (sm / "configs/databases.cfg").write_text(DATABASES)
         shutil.copytree(APP / "server/cfg", stage / "cfg/surf", dirs_exist_ok=True)
         return work, stage

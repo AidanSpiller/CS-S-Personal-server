@@ -11,7 +11,7 @@ from .server import stamp
 
 NAME = re.compile(r"^(data|mods)-[\w\-]+\.tar\.gz$")
 # relative to cstrike/
-DATA = ["addons/sourcemod/data/replaybot", "addons/sourcemod/data/surf_lastmap.txt",
+DATA = ["addons/sourcemod/data/replaybot", "addons/sourcemod/data/coloredhud-config", "addons/sourcemod/data/surf_lastmap.txt",
         "addons/sourcemod/configs/admins_simple.ini", "addons/sourcemod/configs/admins.cfg",
         "addons/sourcemod/configs/admin_groups.cfg", "cfg/surf/custom.cfg", "cfg/banned_user.cfg", "cfg/banned_ip.cfg"]
 SQLITE = "addons/sourcemod/data/sqlite"
