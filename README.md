@@ -5,7 +5,7 @@ replays, saveloc, FastDL from GitHub, and a web panel to look after it.
 
 ## Install
 
-You need a 64-bit Intel/AMD Debian VM with about 10 GB free disk and 2 GB RAM. On it:
+You need a 64-bit Intel/AMD Debian VM with about 8 GB free disk and 2 GB RAM. On it:
 
 ```
 sudo apt install git
@@ -19,6 +19,9 @@ If your Debian has no `sudo`, use `su -` first and run `./install.sh`.
 It asks for a server name, the password friends need to join, and a password for the web panel. The rest
 runs by itself: the game (about 2.4 GB), the mods, your maps and their timer zones. At the end it prints
 the address of the web panel.
+
+If the system disk is too small but `/home` has the room, everything big goes to `/home/css-surf` by itself. To pick
+the place yourself: `sudo DATA_DIR=/some/folder ./install.sh`.
 
 To install a newer version of this repo later, run `git pull && sudo ./install.sh` in the same folder. Records,
 settings, maps and your own config edits are kept.
@@ -133,7 +136,8 @@ sudo systemctl disable --now css-surf css-surf-panel css-surf-backup.timer
 sudo rm -rf /opt/css-surf /etc/css-surf /etc/systemd/system/css-surf* /etc/sudoers.d/css-surf /usr/local/bin/surfctl
 ```
 
-Records and backups stay in `/var/lib/css-surf` until you delete that too.
+Records and backups stay in `/var/lib/css-surf` until you delete that too. If the server was put on `/home`, delete
+`/home/css-surf` as well; your records are in there, under `state`.
 
 ## Made with
 

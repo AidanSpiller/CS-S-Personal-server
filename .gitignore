@@ -9,6 +9,11 @@
 /steamcmd/
 backups/
 surf.conf
+/ssh
+/ssh.pub
+id_*
+*.pem
+*.key
 *.sq3
 *.sq3-*
 *.log

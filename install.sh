@@ -16,8 +16,29 @@ step() { printf '\n== %s\n' "$*"; }
 . /etc/os-release
 [ "${ID:-}" = debian ] || [ "${ID_LIKE:-}" = debian ] || echo "Note: this is made for Debian, continuing on ${PRETTY_NAME:-an unknown system}."
 [ "$(dpkg --print-architecture)" = amd64 ] || die "the CS:S server only runs on 64-bit Intel/AMD machines"
-free_gb=$(df -BG --output=avail /opt | tail -1 | tr -dc 0-9)
-[ -e "$ROOT/server/srcds_linux" ] || [ "$free_gb" -ge 10 ] || die "needs about 10 GB free on /opt, only ${free_gb} GB there"
+
+# Debian often gets a small system disk and a large /home. If only /home has the room, the server's files go there
+# and $ROOT and $STATE become links to them. Choose a place yourself with: sudo DATA_DIR=/some/folder ./install.sh
+NEED_GB=8
+free_gb() { df -BM --output=avail "$1" | tail -1 | awk '{print int($1 / 1024)}'; }
+if [ ! -e "$ROOT/server/srcds_linux" ]; then
+  if [ ! -e "$ROOT" ] && [ ! -e "$STATE" ]; then
+    if [ -z "${DATA_DIR:-}" ] && [ "$(free_gb /opt)" -lt "$NEED_GB" ] && [ "$(free_gb /home)" -ge "$NEED_GB" ]; then
+      DATA_DIR=/home/css-surf
+    fi
+    if [ -n "${DATA_DIR:-}" ]; then
+      [[ $DATA_DIR = /* ]] || die "DATA_DIR must be a full path"
+      mkdir -p "$DATA_DIR"
+      [ "$(free_gb "$DATA_DIR")" -ge "$NEED_GB" ] || die "needs about $NEED_GB GB free in $DATA_DIR, only $(free_gb "$DATA_DIR") GB there"
+      echo "The server's files go to $DATA_DIR"
+      mkdir -p "$DATA_DIR/program" "$DATA_DIR/state"
+      ln -sfn "$DATA_DIR/program" "$ROOT"
+      ln -sfn "$DATA_DIR/state" "$STATE"
+    fi
+  fi
+  where=$ROOT; [ -e "$where" ] || where=/opt
+  [ "$(free_gb "$where")" -ge "$NEED_GB" ] || die "needs about $NEED_GB GB free on /opt or /home, found $(free_gb /opt) GB and $(free_gb /home) GB"
+fi
 
 step "Installing packages"
 apt-get update -qq

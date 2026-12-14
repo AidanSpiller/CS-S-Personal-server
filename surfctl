@@ -85,7 +85,7 @@ def main():
         service = server.service_state()
         try:
             st = server.status(cfg)
-            say(f"{st['map']}  players: {len(st['players'])}  join: connect {st['address']}")
+            say(f"{st['map']}  players: {len(st['players'])}  " + (f"join: connect {st['address']}" if st["address"] else "join address: waiting for Steam"))
             for pl in st["players"]:
                 say(f"  {pl['name']}  {pl['steamid']}")
         except RconError as e:
