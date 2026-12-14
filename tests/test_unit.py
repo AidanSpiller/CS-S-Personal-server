@@ -182,6 +182,30 @@ class Problems(Base):
         self.assertEqual(self.live({"surf_a": 1}, timelimit=30), ["A time limit is active"])
 
 
+class Console(Base):
+    STATUS = ('hostname: x\nversion : 11003710/24 11003710 secure\nudp/ip  : ?.?.?.?:?  (public IP from Steam: 1.2.3.4)\nsteamid : [A:1:1:1] (9)\n'
+              'map     : surf_a at: 0 x, 0 y, 0 z\ntags    : alltalk\nplayers : 0 humans, 1 bots (24 max)\nedicts  : 342 used of 2048 max\n'
+              '# userid name                uniqueid\n#      2 "!replay"           BOT\n\nrcon from "127.0.0.1:5": command "status"\n')
+
+    def test_hides_our_own_checks_only(self):
+        keep = 'Client "a" connected (1.2.3.4:27005).\nrcon from "127.0.0.1:5": command "sm_settier 2"\nmap change\n'
+        self.c.console.write_text(keep + self.STATUS + '{"t":"map","map":"surf_a"}\nrcon from "127.0.0.1:5": command "surf_status"\n')
+        text, position, reset = server.console_since(self.c, -1)
+        self.assertEqual(text.strip(), keep.strip())
+        self.assertEqual((position, reset), (self.c.console.stat().st_size, True))
+
+    def test_half_written_lines_wait(self):
+        self.c.console.write_text('one\nrcon from "127.0.0')
+        text, position, _ = server.console_since(self.c, 0)
+        self.assertEqual((text, position), ("one\n", 4))
+        self.c.console.write_text('one\nrcon from "127.0.0.1:5": command "surf_status"\ntwo\n')
+        self.assertEqual(server.console_since(self.c, position)[0], "two\n")
+
+    def test_starts_over_when_the_log_was_replaced(self):
+        self.c.console.write_text("new\n")
+        self.assertEqual(server.console_since(self.c, 5000), ("new\n", 4, True))
+
+
 class Names(Base):
     def test_steam_ids(self):
         for text in ("STEAM_1:1:23", "[U:1:47]", "76561197960265775", "https://steamcommunity.com/profiles/76561197960265775/"):

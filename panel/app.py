@@ -182,17 +182,8 @@ def get_console(cfg, q):
         after = int(q.get("after", ["-1"])[0])
     except ValueError:
         after = -1
-    if not cfg.console.exists():
-        return {"text": "", "next": 0}
-    size = cfg.console.stat().st_size
-    start = after if 0 <= after <= size else max(0, size - 30000)
-    with open(cfg.console, "rb") as f:
-        f.seek(start)
-        chunk = f.read(200000)
-    shown = chunk.decode("utf-8", "replace")
-    # the panel's own polling would drown everything else
-    shown = re.sub(r'^(\{"t":".*|rcon from "127\.0\.0\.1:\d+": command "(surf_status|status)")\r?\n', "", shown, flags=re.M)
-    return {"text": shown, "next": start + len(chunk), "reset": start != after}
+    shown, position, reset = server.console_since(cfg, after)
+    return {"text": shown, "next": position, "reset": reset}
 
 
 def get_backups(cfg, q):

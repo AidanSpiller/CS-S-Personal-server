@@ -67,12 +67,13 @@ _engine = {"at": 0.0, "map": None, "text": ""}
 
 def status(cfg):
     """Live state from our plugin, plus the join address from the engine.
-    Every answer also lands in the server log, so the long one is only asked once a minute."""
+    Every answer also lands in the server log, so the long one is asked rarely once the address is known."""
     with Rcon("127.0.0.1", cfg.port, cfg["RCON_PASSWORD"], 4) as r:
         raw = r.run("surf_status")
         m = re.search(r'"map":"([^"]*)"', raw)
         name = m.group(1) if m else None
-        if not name or name != _engine["map"] or time.time() - _engine["at"] > 60:
+        known = "public IP from Steam" in _engine["text"] or cfg["STEAM_RELAY"] == "1"
+        if not name or name != _engine["map"] or time.time() - _engine["at"] > (600 if known else 30):
             _engine.update(at=time.time(), map=name, text=r.run("status"))
     engine = _engine["text"]
     out = {"map": None, "players": [], "bots": []}
@@ -100,6 +101,30 @@ def status(cfg):
     out["relay"] = bool(relay)
     out["secure"] = bool(re.search(r"^version : .*\bsecure$", engine, re.M)) and "insecure" not in engine
     return out
+
+
+# What our own checks leave in the server log: surf_status answers and the engine's "status" block.
+_OWN_CHECKS = re.compile(r'''^(\{"t":".*|rcon\ from\ "127\.0\.0\.1:\d+":\ command\ "(surf_status|status)"
+    |(hostname|version\ |udp/ip\ \ |steamid\ |map\ \ \ \ \ |tags\ \ \ \ |players\ |edicts\ \ ):\ .*
+    |\#\ userid\ name\ .*|\#\ +\d+\ ".*)\r?\n''', re.M | re.X)
+
+
+def console_since(cfg, after):
+    """(readable log text, position to continue from, whether the text starts a new view)"""
+    if not cfg.console.exists():
+        return "", 0, False
+    size = cfg.console.stat().st_size
+    start = after if 0 <= after <= size else max(0, size - 60000)
+    with open(cfg.console, "rb") as f:
+        f.seek(start)
+        chunk = f.read(200000)
+    end = chunk.rfind(b"\n") + 1
+    if end or len(chunk) < 200000:
+        chunk = chunk[:end]         # a half written line waits for the next call
+    text = chunk.decode("utf-8", "replace")
+    if start != after and start > 0:
+        text = text.partition("\n")[2]      # starts somewhere inside a line
+    return _OWN_CHECKS.sub("", text), start + len(chunk), start != after
 
 
 def change_map(cfg, name):
