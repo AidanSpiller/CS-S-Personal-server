@@ -20,3 +20,4 @@ id_*
 __pycache__/
 *.pyc
 *.smx
+*.exe

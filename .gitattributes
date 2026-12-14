@@ -2,3 +2,4 @@
 * text=auto eol=lf
 *.zip binary
 *.gz binary
+*.ico binary

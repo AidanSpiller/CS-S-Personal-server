@@ -57,6 +57,18 @@ back only if it happens again.
 
 **Make yourself admin** first: join the server, then press *Make admin* next to your name in the panel.
 
+### As a Windows app
+
+`windows/` has the source of a small app that shows the panel in its own window, remembers the server's address and
+reconnects by itself when the VM was off. To build `CSS Surf Panel.exe`, open PowerShell in that folder and run:
+
+```
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+It needs nothing beyond Windows 10 or 11. If the server's address changes, click the icon in the top left corner of the window
+and choose *Change server address...*.
+
 ## In game
 
 | Type in chat | |
