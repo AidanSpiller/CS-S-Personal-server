@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 import urllib.error
+from pathlib import Path
 from urllib.parse import quote
 
 from .config import APP, MAP_NAME
@@ -20,11 +21,43 @@ def installed(cfg):
     return sorted((p.stem for p in cfg.maps.glob("*.bsp") if p.stem.lower().startswith(("surf_", "bhop_", "kz_"))), key=str.lower)
 
 
+INDEX = "index.json"     # the list of files, at the FastDL root next to maps/
+
+
 def fastdl_files(cfg, refresh=False):
-    """{path below the FastDL root: size} from the GitHub repo. Cached for five minutes."""
+    """{path below the FastDL root: size}. Cached for five minutes.
+
+    Read from index.json at the FastDL address, which works on any host. Until that file exists,
+    falls back to listing FASTDL_REPO through the GitHub API."""
     key = (cfg["FASTDL_REPO"], cfg["FASTDL_URL"])
     if not refresh and _tree["files"] is not None and _tree["key"] == key and time.time() - _tree["at"] < 300:
         return _tree["files"]
+    try:
+        files = _from_index(cfg)
+    except urllib.error.HTTPError as e:
+        if e.code != 404 or not cfg["FASTDL_REPO"]:
+            raise SurfError(f"could not read {INDEX} on FastDL: {e}") from e
+        files = _from_github(cfg)
+    _tree.update(at=time.time(), key=key, files=files)
+    return files
+
+
+def _from_index(cfg):
+    url = f"{cfg['FASTDL_URL'].rstrip('/')}/{INDEX}"
+    try:
+        with open_url(url) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError:
+        raise
+    except (OSError, ValueError) as e:
+        raise SurfError(f"could not read {url}: {e}") from e
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise SurfError(f"{url} is not a FastDL index")
+    return {str(k): int(v) for k, v in files.items() if isinstance(v, int)}
+
+
+def _from_github(cfg):
     if not re.fullmatch(r"[\w.\-]+/[\w.\-]+", cfg["FASTDL_REPO"]):
         raise SurfError("FASTDL_REPO must look like owner/name")
     try:
@@ -36,10 +69,16 @@ def fastdl_files(cfg, refresh=False):
     repo = cfg["FASTDL_REPO"].split("/")[1]
     tail = cfg["FASTDL_URL"].rstrip("/").split("/" + repo, 1)
     prefix = tail[1].strip("/") + "/" if len(tail) == 2 and tail[1].strip("/") else ""
-    files = {n["path"][len(prefix):]: n.get("size", 0) for n in data.get("tree", [])
-             if n["type"] == "blob" and n["path"].startswith(prefix)}
-    _tree.update(at=time.time(), key=key, files=files)
-    return files
+    return {n["path"][len(prefix):]: n.get("size", 0) for n in data.get("tree", [])
+            if n["type"] == "blob" and n["path"].startswith(prefix)}
+
+
+def build_index(root):
+    """The index.json for a FastDL folder (the one holding maps/), as text."""
+    root = Path(root)
+    files = {p.relative_to(root).as_posix(): p.stat().st_size for p in sorted(root.rglob("*"))
+             if p.is_file() and p.name != INDEX and not any(part.startswith(".") for part in p.relative_to(root).parts)}
+    return json.dumps({"files": files}, indent=1, sort_keys=True) + "\n"
 
 
 def fastdl_maps(cfg, refresh=False):

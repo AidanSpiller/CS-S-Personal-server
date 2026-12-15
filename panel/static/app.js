@@ -172,7 +172,7 @@ async function loadMaps(refreshRepo) {
   const fresh = maps.filter((m) => !m.installed).length;
   $("maps-all").disabled = !fresh;
   $("maps-all").textContent = fresh ? `Install ${fresh} new map${fresh > 1 ? "s" : ""}` : "All maps installed";
-  $("maps-note").textContent = data.error || `Players download maps from ${data.repo} on GitHub. Maps added there show up here.`;
+  $("maps-note").textContent = data.error || `Players download maps from ${data.source}. Maps added there show up here.`;
   $("maps-table").replaceChildren(h("tr", {}, h("th", {}, "Map"), h("th", {}, "Layout"), h("th", { class: "num" }, "Tier"), h("th", {}, "Players can download"), h("th")),
     ...maps.map((m) => h("tr", {}, h("td", {}, m.name), h("td", {}, layout(m)), h("td", { class: "num" }, m.tier ?? ""), h("td", {}, m.fastdl ? "Yes" : data.error ? "Unknown" : "No, not on FastDL"),
       h("td", { class: "act" }, m.installed ? h("button", { class: "small", onclick: () => act("map", { map: m.name }) }, "Switch")

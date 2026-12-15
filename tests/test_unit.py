@@ -223,5 +223,55 @@ class Names(Base):
             backup.restore(self.c, "../data-x.tar.gz")
 
 
+class FastDL(Base):
+    def setUp(self):
+        super().setUp()
+        maps._tree.update(at=0, key=None, files=None)
+
+    def respond(self, answers):
+        """open_url stand-in: answers[url] is a dict (sent as JSON) or an HTTP error code."""
+        import io
+        import json
+        import urllib.error
+
+        def fake(url, *a, **kw):
+            got = answers.get(url, 404)
+            if isinstance(got, int):
+                raise urllib.error.HTTPError(url, got, "x", {}, None)
+            return io.BytesIO(json.dumps(got).encode())
+        return mock.patch.object(maps, "open_url", side_effect=fake)
+
+    def test_reads_the_index(self):
+        url = self.c["FASTDL_URL"] + "/index.json"
+        with self.respond({url: {"files": {"maps/surf_a.bsp.bz2": 5, "sound/x.wav.bz2": 1}}}):
+            self.assertEqual(maps.fastdl_maps(self.c), {"surf_a": 5})
+
+    def test_falls_back_to_github_until_the_index_exists(self):
+        api = f"https://api.github.com/repos/{self.c['FASTDL_REPO']}/git/trees/HEAD?recursive=1"
+        with self.respond({api: {"tree": [{"type": "blob", "path": "cstrike/maps/surf_b.bsp.bz2", "size": 7}]}}):
+            self.assertEqual(maps.fastdl_maps(self.c), {"surf_b": 7})
+
+    def test_no_repo_and_no_index_is_an_error(self):
+        c = config.Config({**self.c.values, "FASTDL_REPO": "", "FASTDL_URL": "https://example.com/fastdl"})
+        with self.respond({}), self.assertRaises(SurfError):
+            maps.fastdl_maps(c)
+
+    def test_other_errors_do_not_fall_back(self):
+        with self.respond({self.c["FASTDL_URL"] + "/index.json": 500}), self.assertRaises(SurfError):
+            maps.fastdl_maps(self.c)
+
+    def test_writing_the_index(self):
+        import json
+        root = Path(self.c.state) / "repo"
+        (root / "cstrike/maps").mkdir(parents=True)
+        (root / "cstrike/maps/surf_a.bsp.bz2").write_bytes(b"abc")
+        (root / "cstrike/.hidden").write_bytes(b"x")
+        ops.fastdl_index(root)
+        data = json.loads((root / "cstrike/index.json").read_text())
+        self.assertEqual(data, {"files": {"maps/surf_a.bsp.bz2": 3}})
+        ops.fastdl_index(root)      # does not list itself
+        self.assertEqual(json.loads((root / "cstrike/index.json").read_text()), data)
+
+
 if __name__ == "__main__":
     unittest.main()

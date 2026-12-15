@@ -58,11 +58,15 @@ def main():
     cmd("admin", "add or remove an in-game admin", ("action", {"choices": ["add", "remove", "list"]}), ("steamid", {"nargs": "?"}))
     cmd("panel-password", "set the web panel password")
     cmd("fastdl-pack", "compress the timer's sounds and graphics for the FastDL repo", ("folder", {}))
+    cmd("fastdl-index", "write index.json, the list of maps the server reads, into a FastDL folder", ("folder", {}))
     cmd("setup", "first install (used by install.sh)")
     for c in ("run", "quit", "exited", "scheduled-backup"):
         cmd(c, "used by systemd")
     a = p.parse_args()
 
+    if a.cmd == "fastdl-index":     # needs no settings or install, and writes as whoever typed it
+        become(int(os.environ.get("SUDO_UID", "0")))
+        return ops.fastdl_index(Path(a.folder).resolve())
     cfg = load_config()
     if a.cmd == "fastdl-pack":      # writes to a folder of whoever typed the command
         become(int(os.environ.get("SUDO_UID", "0")))

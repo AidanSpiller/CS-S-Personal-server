@@ -95,7 +95,14 @@ Admins also have `!settier 3` (all maps start as tier 1), `!zones` (draw or edit
 Maps come from the FastDL repo `AidanSpiller/css-fastdl`. To add one:
 
 1. Compress it with `bzip2 surf_name.bsp` and push it to `cstrike/maps/` in that repo.
+   The repo then updates `cstrike/index.json` by itself within a minute or two.
 2. In the panel: **Maps**, *Check FastDL again*, then install it.
+
+The server learns which maps exist from `index.json` at the FastDL address, so FastDL can live anywhere
+that serves plain files (GitHub Pages, Cloudflare R2, Backblaze B2, your own web server). Away from GitHub,
+run `surfctl fastdl-index <folder>` after adding maps and upload `index.json` with them, then set
+`FASTDL_URL` (and leave `FASTDL_REPO` empty) in `/etc/css-surf/surf.conf`. Without an `index.json`, the server
+falls back to listing `FASTDL_REPO` through the GitHub API.
 
 Keep upper and lower case the same everywhere, because GitHub treats `surf_Name` and `surf_name` as different files.
 
