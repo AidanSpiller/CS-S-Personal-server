@@ -144,9 +144,9 @@ def from_logs(cfg):
                     break
         issues += found.values()
 
-    crashes, fallbacks = [], []
+    crashes, fallbacks, zone_errors = [], [], []
     for e in server.events(cfg, cutoff):
-        (crashes if e["kind"] == "crash" else fallbacks).append(e)
+        {"crash": crashes, "fallback": fallbacks, "zones-failed": zone_errors}.get(e["kind"], []).append(e)
     by_map = {}
     for c in crashes:
         by_map.setdefault(c.get("map") or "unknown map", []).append(c)
@@ -158,6 +158,10 @@ def from_logs(cfg):
     for e in fallbacks[-1:]:
         issues.append(_issue(CRITICAL, f"{e['map']} kept crashing the server", "Started on the default map instead.", "Avoid this map or reinstall it.",
                              ("fallback", e["map"]), len(fallbacks), fallbacks[0]["at"], e["at"]))
+    for e in zone_errors[-1:]:
+        issues.append(_issue(WARNING, "Bundled timer zones could not be added at start", e.get("error", ""),
+                             "New maps may have no zones. Run Update, or draw them in game with !zones.",
+                             ("zones-failed",), len(zone_errors), zone_errors[0]["at"], e["at"]))
     return issues
 
 

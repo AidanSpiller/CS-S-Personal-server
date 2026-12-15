@@ -110,6 +110,22 @@ def write_mapcycle(cfg):
 INSERT = re.compile(r"^INSERT INTO `mapzones` \(([^)]*)\) VALUES \((.*)\);\s*$")
 
 
+def _zone_lines(cfg):
+    """(file, map, INSERT line) for every bundled zone, our own extra zones first."""
+    for source in (APP / "server/zones/extra_zones.sql", cfg.state / "surfzones.sql"):
+        if not source.exists():
+            continue
+        for line in source.read_text().splitlines():
+            m = INSERT.match(line)
+            if m:
+                yield source, m.group(2).split("'", 2)[1], line
+
+
+def bundled(cfg):
+    """Names of the maps that have zones in the bundled files."""
+    return {name for _, name, _ in _zone_lines(cfg)}
+
+
 def import_zones(cfg, only=None):
     """Add bundled zones for every map that has none yet. Zones you made are never touched.
     Needs the server stopped: SourceMod keeps no lock timeout, so a write here could
@@ -121,23 +137,13 @@ def import_zones(cfg, only=None):
         # Readers (the panel) never block the server's writes in WAL mode. It is stored in the file.
         db.execute("PRAGMA journal_mode=WAL")
         have = {r[0] for r in db.execute("SELECT DISTINCT map FROM mapzones")}
-        added = set()
-        for source in (APP / "server/zones/extra_zones.sql", cfg.state / "surfzones.sql"):
-            if not source.exists():
+        taken = {}      # map: the file its zones come from, so two files never mix
+        for source, name, line in _zone_lines(cfg):
+            if name in have or (only and name not in only) or taken.setdefault(name, source) != source:
                 continue
-            fresh = set()
-            for line in source.read_text().splitlines():
-                m = INSERT.match(line)
-                if not m:
-                    continue
-                name = m.group(2).split("'", 2)[1]
-                if name in have or name in added or (only and name not in only):
-                    continue
-                db.execute(line)
-                fresh.add(name)
-            added |= fresh
+            db.execute(line)
         db.commit()
-        return len(added)
+        return len(taken)
     finally:
         db.close()
 

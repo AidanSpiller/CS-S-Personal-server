@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -168,6 +169,12 @@ def prepare(cfg):
         raise SurfError("RCON_PASSWORD is empty in surf.conf")
     write_atomic(cfg.game / "cfg/server.cfg", SERVER_CFG.format(FASTDL=_clean(cfg["FASTDL_URL"]).rstrip("/") + "/", **values), 0o640)
     maps.write_mapcycle(cfg)
+    # srcds is not running yet, so this is the safe moment to give newly installed maps their bundled zones.
+    if cfg.db.exists():
+        try:
+            maps.import_zones(cfg)
+        except (SurfError, sqlite3.Error, OSError) as e:
+            event(cfg, "zones-failed", error=str(e))     # never keep the server from starting
     if cfg.console.exists():
         os.replace(cfg.console, cfg.console.with_name("console.prev.log"))
 

@@ -111,6 +111,12 @@ def main():
         maps.sync(cfg)
     elif a.cmd == "install-map":
         say("installed" if maps.install(cfg, a.name) else "already installed")
+        if maps.zone_info(cfg).get(a.name.lower(), {}).get("zoned"):
+            say("timer zones: ready")
+        elif a.name in maps.bundled(cfg):
+            say("timer zones: included, they are added at the next server restart")
+        else:
+            say("timer zones: none yet, draw them in game with !zones")
     elif a.cmd == "rcon":
         say(server.rcon(cfg, " ".join(a.command)))
     elif a.cmd == "backup":
