@@ -99,7 +99,8 @@ Maps come from the FastDL repo `AidanSpiller/css-fastdl`. To add one:
 
 Keep upper and lower case the same everywhere, because GitHub treats `surf_Name` and `surf_name` as different files.
 
-Zones for 900+ maps are included. If a new map has none, the panel says so, and you can draw them with `!zones`.
+Zones for 900+ maps are included, and every server start adds the included zones for any map that has none yet.
+If a new map has none, the panel says so, and you can draw them with `!zones`.
 Zones for `surf_mesa` and `surf_AirControl_v3` were adapted from other versions of those maps. AirControl's bonus
 was left out because its zones did not fit this version.
 

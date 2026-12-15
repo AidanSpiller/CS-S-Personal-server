@@ -86,6 +86,53 @@ class StartMap(Base):
         self.assertEqual(server.prepare(self.c), "surf_bad")
 
 
+class Zones(Base):
+    COLS = "`map`, `type`, `track`, `data`"
+
+    def setUp(self):
+        super().setUp()
+        import sqlite3
+        self.c.db.parent.mkdir(parents=True)
+        db = sqlite3.connect(self.c.db)
+        db.execute("CREATE TABLE mapzones (map TEXT, type INT, corner1_x, corner1_y, corner1_z, corner2_x, corner2_y, corner2_z, "
+                   "destination_x, destination_y, destination_z, track INT, flags, data INT, speedlimit, form, target)")
+        db.execute("CREATE TABLE maptiers (map TEXT, tier INT)")
+        db.execute("INSERT INTO mapzones (map, type, track, data) VALUES ('surf_mine', 0, 0, 0)")
+        db.commit()
+        db.close()
+        rows = [("surf_new", 0), ("surf_new", 1), ("surf_mine", 0), ("surf_mine", 1), ("surf_mesa", 0)]
+        (self.c.state / "surfzones.sql").write_text("".join(
+            f"INSERT INTO `mapzones` ({self.COLS}) VALUES ('{m}', {t}, 0, 0);\n" for m, t in rows))
+        (self.c.maps / "surf_new.bsp").touch()
+
+    def rows(self, name):
+        import sqlite3
+        db = sqlite3.connect(self.c.db)
+        try:
+            return db.execute("SELECT COUNT(*) FROM mapzones WHERE map=?", (name,)).fetchone()[0]
+        finally:
+            db.close()
+
+    def test_start_adds_bundled_zones_and_keeps_your_own(self):
+        server.prepare(self.c)
+        self.assertTrue(maps.zone_info(self.c)["surf_new"]["zoned"])
+        self.assertEqual(self.rows("surf_mine"), 1)
+        server.prepare(self.c)
+        self.assertEqual(self.rows("surf_new"), 2)
+
+    def test_a_map_comes_from_one_file_only(self):
+        maps.import_zones(self.c)
+        extra = sum(l.startswith("INSERT") and "'surf_mesa'" in l for l in (maps.APP / "server/zones/extra_zones.sql").read_text().splitlines())
+        self.assertEqual(self.rows("surf_mesa"), extra)
+        self.assertIn("surf_new", maps.bundled(self.c))
+
+    def test_a_broken_database_does_not_stop_the_start(self):
+        self.c.db.write_bytes(b"not a database" * 100)
+        self.assertEqual(server.prepare(self.c), "surf_new")
+        self.assertEqual([e["kind"] for e in server.events(self.c, 0)], ["zones-failed"])
+        self.assertIn("Bundled timer zones could not be added at start", [i["title"] for i in issues.collect(self.c, None, {})])
+
+
 class Deploy(Base):
     def stage(self, files):
         d = Path(tempfile.mkdtemp(dir=self.c.state))
