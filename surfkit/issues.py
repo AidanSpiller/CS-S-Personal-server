@@ -12,7 +12,7 @@ import urllib.error
 from datetime import datetime
 from urllib.parse import quote
 
-from . import maps, server
+from . import maps, selfupdate, server
 from .rcon import RconError
 from .util import SurfError, open_url, write_atomic
 
@@ -258,6 +258,13 @@ def live(cfg, st, service):
         free = shutil.disk_usage(cfg.state if cfg.state.exists() else "/").free
         if free < 2e9:
             add(WARNING, "The disk is almost full", f"{free / 1e9:.1f} GB left.", "Delete old backups or maps.", ("disk",))
+    done = selfupdate.last()
+    if done.get("state") == "failed":
+        add(WARNING, "The automatic update did not work", done.get("message") or "", f"Details: journalctl -u {selfupdate.UNIT}. "
+            "Try again under Maintenance, or by hand with git pull && sudo ./install.sh.", ("selfupdate", str(done.get("at"))))
+    elif done.get("state") == "postponed":
+        add(INFO, "A new version of this program is waiting", done.get("title") or "", "It installs by itself once nobody is playing, "
+            "or press Check for updates under Maintenance after everyone left.", ("selfupdate", done.get("latest") or ""))
     if not cfg["JOIN_PASSWORD"]:
         add(INFO, "Anyone can join", "No join password is set.", "Set JOIN_PASSWORD in /etc/css-surf/surf.conf and restart the server.")
     return out

@@ -1,0 +1,10 @@
+[Unit]
+Description=Install the newest version of the CS:S surf server's own software from GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Root, like "sudo ./install.sh". Started by the panel when it starts, or by "Check for updates" in the panel.
+Type=oneshot
+ExecStart=/opt/css-surf/app/surfctl self-update
+TimeoutStartSec=2h

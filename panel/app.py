@@ -20,7 +20,7 @@ APP = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP))
 sys.dont_write_bytecode = True
 
-from surfkit import backup, issues, maps, ops, records, server  # noqa: E402
+from surfkit import backup, issues, maps, ops, records, selfupdate, server  # noqa: E402
 from surfkit.config import Config  # noqa: E402
 from surfkit.rcon import RconError  # noqa: E402
 from surfkit.util import SurfError  # noqa: E402
@@ -62,8 +62,32 @@ class Poller(threading.Thread):
                     p["admin"] = p["admin"] or p["steamid"] in saved
             except RconError:
                 pass
+        retry_postponed_update(cfg, st)
         return {"ready": True, "at": time.time(), "service": service.get("ActiveState", "unknown"), "server": st,
                 "hostname": cfg["HOSTNAME"], "join_password": cfg["JOIN_PASSWORD"], "lan": lan_address(cfg), "issues": issues.collect(cfg, st, service)}
+
+
+def update_on_start(cfg):
+    """Every time the panel starts: install the newest version of this program if GitHub has one."""
+    if cfg["AUTO_UPDATE"] != "1":
+        return
+    if time.time() - (selfupdate.last().get("at") or 0) < selfupdate.SOON:
+        return      # just checked, or the panel was restarted by that very update
+    try:
+        selfupdate.start(cfg)
+    except (SurfError, OSError, subprocess.SubprocessError) as e:
+        print(f"update check: {e}", flush=True)
+
+
+def retry_postponed_update(cfg, st):
+    """An update that waited for players goes in once the server is empty."""
+    done = selfupdate.last()
+    if (cfg["AUTO_UPDATE"] == "1" and done.get("state") == "postponed" and st is not None and not st["players"]
+            and time.time() - (done.get("at") or 0) > selfupdate.SOON and not selfupdate.busy()):
+        try:
+            selfupdate.start(cfg)
+        except (SurfError, OSError, subprocess.SubprocessError) as e:
+            print(f"update check: {e}", flush=True)
 
 
 def lan_address(cfg):
@@ -187,7 +211,9 @@ def get_console(cfg, q):
 
 
 def get_backups(cfg, q):
-    return {"backups": backup.listing(cfg), "versions": {"CS:S": server.local_version(cfg), **_installed(cfg)}, "admins": ops.admins(cfg)}
+    program = selfupdate.summary(cfg)
+    return {"backups": backup.listing(cfg), "versions": {"This program": (program["commit"] or "")[:7] or None, "CS:S": server.local_version(cfg), **_installed(cfg)},
+            "admins": ops.admins(cfg), "program": program}
 
 
 def _installed(cfg):
@@ -250,13 +276,21 @@ def post_restore(cfg, b):
     return jobs.start(f"Restoring {name}", ["restore", name])
 
 
+def post_selfupdate(cfg, b):
+    if selfupdate.busy():
+        raise SurfError("already checking or updating")
+    selfupdate.start(cfg)
+    return {}
+
+
 def post_update(cfg, b):
     return jobs.start("Updating CS:S and the mods", ["update"])
 
 
 GET = {"state": get_state, "maps": get_maps, "records": get_records, "console": get_console, "backups": get_backups}
 POST = {"map": post_map, "server": post_server, "install": post_install, "command": post_command, "kick": post_kick,
-        "admin": post_admin, "dismiss": post_dismiss, "backup": post_backup, "restore": post_restore, "update": post_update}
+        "admin": post_admin, "dismiss": post_dismiss, "backup": post_backup, "restore": post_restore, "update": post_update,
+        "selfupdate": post_selfupdate}
 
 
 # ----------------------------------------------------------------------------- HTTP
@@ -368,5 +402,6 @@ if __name__ == "__main__":
         sys.exit("No panel password yet. Set one with: sudo surfctl panel-password")
     issues.BACKGROUND = True
     poller.start()
+    threading.Thread(target=update_on_start, args=(cfg,), daemon=True).start()
     print(f"Panel on http://{cfg['PANEL_BIND']}:{cfg['PANEL_PORT']}", flush=True)
     Server((cfg["PANEL_BIND"], int(cfg["PANEL_PORT"])), Handler).serve_forever()

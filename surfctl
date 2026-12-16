@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-from surfkit import backup, issues, maps, ops, server  # noqa: E402
+from surfkit import backup, issues, maps, ops, selfupdate, server  # noqa: E402
 from surfkit.config import Config  # noqa: E402
 from surfkit.rcon import RconError  # noqa: E402
 from surfkit.util import SurfError, say  # noqa: E402
@@ -59,6 +59,9 @@ def main():
     cmd("panel-password", "set the web panel password")
     cmd("fastdl-pack", "compress the timer's sounds and graphics for the FastDL repo", ("folder", {}))
     cmd("fastdl-index", "write index.json, the list of maps the server reads, into a FastDL folder", ("folder", {}))
+    cmd("self-update", "install the newest version of this program from GitHub, as install.sh would",
+        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}),
+        ("--now", {"action": "store_true", "help": "also when players are on"}))
     cmd("setup", "first install (used by install.sh)")
     for c in ("run", "quit", "exited", "scheduled-backup"):
         cmd(c, "used by systemd")
@@ -71,6 +74,12 @@ def main():
     if a.cmd == "fastdl-pack":      # writes to a folder of whoever typed the command
         become(int(os.environ.get("SUDO_UID", "0")))
         return ops.fastdl_pack(cfg, Path(a.folder).resolve())
+    if a.cmd == "self-update":      # installs as root, like sudo ./install.sh
+        if a.check:
+            info = selfupdate.check()
+            return say({"current": "Up to date", "available": f"{info.get('behind')} newer change(s) on GitHub, newest: {info.get('title')}"}
+                       .get(info["state"], info.get("message", "")))
+        return selfupdate.run(cfg, force=a.now)
     if not cfg.state.is_dir():
         raise SurfError("not installed yet, run install.sh first")
     become(cfg.state.stat().st_uid)

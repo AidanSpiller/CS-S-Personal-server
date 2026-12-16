@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from surfkit import backup, config, issues, maps, mods, ops, server  # noqa: E402
+from surfkit import backup, config, issues, maps, mods, ops, selfupdate, server  # noqa: E402
 from surfkit.util import SurfError, sha256  # noqa: E402
 
 
@@ -318,6 +318,99 @@ class FastDL(Base):
         self.assertEqual(data, {"files": {"maps/surf_a.bsp.bz2": 3}})
         ops.fastdl_index(root)      # does not list itself
         self.assertEqual(json.loads((root / "cstrike/index.json").read_text()), data)
+
+
+class SelfUpdate(Base):
+    OLD, NEW = "a" * 40, "b" * 40
+
+    def setUp(self):
+        super().setUp()
+        self.app = Path(self.c.state) / "app"
+        self.app.mkdir()
+        self.c.root.mkdir(parents=True, exist_ok=True)
+        patch = mock.patch.object(selfupdate, "HOME", self.c.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def installed(self, **v):
+        import json
+        (self.app / "version.json").write_text(json.dumps(v))
+
+    def github(self, head=NEW, status="ahead"):
+        """GitHub stand-in: head of main, and how it compares with OLD. None = not found."""
+        import urllib.error
+
+        def fake(url):
+            if url.endswith("/commits/main"):
+                return {"sha": head, "commit": {"message": "Add a thing\n\nmore", "committer": {"date": "2026-12-16"}}}
+            if status is None:
+                raise urllib.error.HTTPError(url, 404, "x", {}, None)
+            return {"status": status, "ahead_by": 3}
+        return mock.patch.object(selfupdate, "_get", side_effect=fake)
+
+    def test_states(self):
+        self.assertEqual(selfupdate.check(self.app)["state"], "unknown")
+        self.installed(commit=self.OLD, local_changes=True)
+        self.assertEqual(selfupdate.check(self.app)["state"], "local")
+        self.installed(commit=self.OLD)
+        with self.github(head=self.OLD):
+            self.assertEqual(selfupdate.check(self.app)["state"], "current")
+        with self.github():
+            info = selfupdate.check(self.app)
+            self.assertEqual((info["state"], info["latest"], info["behind"], info["title"]), ("available", self.NEW, 3, "Add a thing"))
+        for status in ("behind", "diverged", None):     # a newer or other branch, or commits that never reached GitHub
+            with self.github(status=status):
+                self.assertEqual(selfupdate.check(self.app)["state"], "local")
+
+    def test_needs_root(self):
+        with mock.patch("os.geteuid", return_value=1000), self.assertRaises(SurfError):
+            selfupdate.run(self.c)
+
+    def run_update(self, players=0, install_code=0, force=False):
+        import io
+        import tarfile
+        archive = Path(self.c.state) / "src.tar.gz"
+        with tarfile.open(archive, "w:gz") as t:
+            data = b"#!/bin/bash\n"
+            info = tarfile.TarInfo("CS-S-Personal-server-x/install.sh")
+            info.size, info.mode = len(data), 0o755
+            t.addfile(info, io.BytesIO(data))
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw["env"].get("SURF_COMMIT")))
+            return mock.Mock(returncode=install_code)
+        with self.github(), mock.patch("os.geteuid", return_value=0), \
+                mock.patch.object(selfupdate, "installed", return_value={"commit": self.OLD}), \
+                mock.patch.object(selfupdate, "_players", return_value=players), \
+                mock.patch.object(selfupdate, "download", side_effect=lambda url, dest, **kw: __import__("shutil").copy(archive, dest)), \
+                mock.patch.object(selfupdate.subprocess, "run", side_effect=fake_run):
+            try:
+                selfupdate.run(self.c, force=force)
+            except SurfError:
+                pass
+        self.assertFalse((self.c.root / "update-work").exists())
+        return selfupdate.last(), calls
+
+    def test_installs_the_newest_version(self):
+        done, calls = self.run_update()
+        self.assertEqual((done["state"], done["commit"]), ("updated", self.NEW))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0][0][1].endswith("install.sh"))
+        self.assertEqual(calls[0][1], self.NEW)
+
+    def test_waits_for_players(self):
+        done, calls = self.run_update(players=2)
+        self.assertEqual((done["state"], calls), ("postponed", []))
+        done, calls = self.run_update(players=2, force=True)
+        self.assertEqual(done["state"], "updated")
+
+    def test_a_failed_install_is_reported(self):
+        done, _ = self.run_update(install_code=1)
+        self.assertEqual(done["state"], "failed")
+        self.assertIn("install.sh", done["message"])
+        titles = [i["title"] for i in issues.live(self.c, None, {"ActiveState": "inactive"})]
+        self.assertIn("The automatic update did not work", titles)
 
 
 if __name__ == "__main__":

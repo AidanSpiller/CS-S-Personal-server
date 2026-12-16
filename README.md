@@ -24,7 +24,8 @@ If the system disk is too small but `/home` has the room, everything big goes to
 the place yourself: `sudo DATA_DIR=/some/folder ./install.sh`.
 
 To install a newer version of this repo later, run `git pull && sudo ./install.sh` in the same folder. Records,
-settings, maps and your own config edits are kept.
+settings, maps and your own config edits are kept. After that first time, the panel does this by itself (see
+*Updates of this program* below).
 
 The game, maps, records and passwords are not in this repo. The first two are downloaded during the install, the
 others stay on the VM.
@@ -127,6 +128,19 @@ The mods are fixed versions in `versions.json`, so nothing changes unless you ch
 cannot be undone is the game itself: Valve only offers the newest version. If a CS:S update breaks the mods, wait for
 a SourceMod or timer fix and put its new address and checksum in `versions.json`, then run `install.sh` again.
 
+### Updates of this program
+
+Every time the panel starts (so also after every reboot of the VM), it asks GitHub whether `main` of this repo is newer
+than what is installed. If it is, it installs it the same way `git pull && sudo ./install.sh` would: a backup, the
+newest mods, and a restart of the server and the panel. If players are on, it waits until the server is empty.
+**Maintenance**, *Check for updates* does the same right away, and `sudo surfctl self-update --check` only tells
+you whether there is something new.
+
+It only updates a copy that was installed from an unchanged clone of `main` (or by itself). A copy installed from
+another branch, or with changes of your own, is left alone. To switch it off, set `AUTO_UPDATE=0` in
+`/etc/css-surf/surf.conf`. If an update fails, Problems says so; the details are in
+`journalctl -u css-surf-selfupdate`.
+
 ## Where things are
 
 | | |
@@ -141,7 +155,7 @@ After changing `surf.conf`: `sudo surfctl restart`.
 ## Command line
 
 `sudo surfctl status`, `start`, `stop`, `restart`, `map <name>`, `maps`, `sync-maps`, `update`, `backup`,
-`backups`, `restore <name>`, `admin add <Steam ID>`, `rcon "<command>"`, `panel-password`. `surfctl -h` explains each one.
+`backups`, `restore <name>`, `admin add <Steam ID>`, `rcon "<command>"`, `panel-password`, `self-update`. `surfctl -h` explains each one.
 
 ## If something is wrong
 

@@ -229,12 +229,31 @@ async function loadBackups() {
   const data = await api("backups").catch(() => null);
   if (!data) return;
   $("versions").replaceChildren(...Object.entries(data.versions).filter(([, v]) => v).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))]));
+  drawProgram(data.program);
   $("admins").replaceChildren(...(data.admins.length ? data.admins.map((a) => h("li", {}, a, h("button", { class: "small", onclick: () => confirm(`Remove ${a} as admin?`) && act("admin", { steamid: a, on: false }, "Removed").then(loadBackups) }, "Remove")))
     : [h("li", { class: "muted" }, "None yet. Join the server, then press Make admin next to your name on Overview.")]));
   $("backups").replaceChildren(...(data.backups.length ? data.backups.map((b) => h("tr", {}, h("td", {}, new Date(b.at * 1000).toLocaleString(), h("div", { class: "muted" }, b.kind === "mods" ? "Mods before an update" : b.name.replace(/^data-\d+-\d+-|\.tar\.gz$/g, "").replace(/-/g, " "))),
     h("td", { class: "num" }, (b.size / 1e6).toFixed(1) + " MB"), h("td", { class: "act" }, h("button", { class: "small", onclick: () => confirm("Put this backup back? The server restarts. Your current records are backed up first.") && act("restore", { name: b.name }) }, "Restore"))))
     : [h("tr", {}, h("td", { class: "muted" }, "No backups yet."))]));
 }
+function drawProgram(p) {
+  if (!p) return;
+  const when = p.at ? ` Last checked ${ago(p.at)}.` : "";
+  const found = {
+    current: "This is the newest version.",
+    available: "A newer version is on GitHub.",
+    postponed: `A newer version is waiting until nobody is playing${p.title ? ": " + p.title : ""}.`,
+    installing: "Installing a newer version.",
+    updated: "Updated to the newest version.",
+    failed: `The last update did not work: ${(p.message || "unknown reason").replace(/\.?$/, ".")}`,
+  }[p.state] || p.message || "Not checked yet.";
+  $("program").textContent = p.checking ? "Checking GitHub for a newer version..." : found + when +
+    (p.auto ? " Checks by itself every time the panel starts." : " Automatic updates are off (AUTO_UPDATE=0).");
+  $("selfupdate").disabled = p.checking;
+  if (p.checking) setTimeout(() => { if (tab === "maintenance") loadBackups(); }, 4000);
+}
+$("selfupdate").addEventListener("click", () => confirm("Check GitHub for a newer version of this program and install it? If there is one, the server makes a backup and restarts, and the panel reloads.")
+  && act("selfupdate", {}, "Checking for updates").then(loadBackups));
 $("server-actions").addEventListener("click", (e) => {
   const action = e.target.dataset.action;
   if (!action) return;
