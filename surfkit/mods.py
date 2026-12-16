@@ -108,6 +108,9 @@ def build(cfg):
         shutil.copytree(cpos / "addons", stage / "addons", dirs_exist_ok=True)
         shutil.copy(evq / "plugins/eventqueuefix.smx", sm / "plugins/")
         shutil.copy(evq / "gamedata/eventfix.games.txt", sm / "gamedata/")
+        # Our own gamedata wins over the timer's: a CS:S update can break offsets before the pinned timer is updated.
+        for f in sorted((APP / "server/gamedata").glob("*.txt")):
+            shutil.copy(f, sm / "gamedata" / f.name)
 
         scripting = sm / "scripting"
         shutil.copy(APP / "server/scripting/surf_private.sp", scripting)

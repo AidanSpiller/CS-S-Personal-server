@@ -164,6 +164,18 @@ class Deploy(Base):
             if "vendor" in v:
                 self.assertEqual(sha256(config.APP / "vendor" / v["vendor"]), v["sha256"])
 
+    def test_our_gamedata_replaces_the_timers_whole_file(self):
+        """server/gamedata overwrites the timer's file, so it must keep every key the timer looks up."""
+        import re
+        import tarfile
+        keys = lambda text: set(re.findall(r'^\s*"([^"]+)"\s*$', text, re.M))
+        with tarfile.open(config.APP / "vendor" / mods.versions()["surftimer"]["vendor"]) as t:
+            for ours in (config.APP / "server/gamedata").glob("*.txt"):
+                member = next(m for m in t.getmembers() if m.name.endswith("/addons/sourcemod/gamedata/" + ours.name))
+                text = ours.read_text()
+                self.assertEqual(text.count("{"), text.count("}"), ours.name)
+                self.assertEqual(keys(text), keys(t.extractfile(member).read().decode()), ours.name)
+
 
 class Problems(Base):
     def log(self, *lines):
