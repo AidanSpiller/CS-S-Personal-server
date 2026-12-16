@@ -166,7 +166,7 @@ def get_maps(cfg, q):
             for m in here]
     rows += [{"name": m, "installed": False, "fastdl": True, "size": remote[m], **zones.get(m.lower(), {"zoned": False, "stages": 0, "bonuses": 0, "tier": None})}
              for m in remote if m not in here]
-    return {"maps": sorted(rows, key=lambda r: r["name"].lower()), "error": error, "repo": cfg["FASTDL_REPO"]}
+    return {"maps": sorted(rows, key=lambda r: r["name"].lower()), "error": error, "source": f"{cfg['FASTDL_REPO']} on GitHub" if cfg["FASTDL_REPO"] else cfg["FASTDL_URL"]}
 
 
 def get_records(cfg, q):

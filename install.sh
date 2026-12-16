@@ -93,7 +93,8 @@ DEFAULT_MAP=surf_beginner
 # 1 = join through Steam's relay: no port forwarding needed, but the address changes on every restart.
 STEAM_RELAY=0
 
-# Where players download maps from, and the GitHub repo behind it.
+# Where players download maps from. The server reads the map list from index.json there;
+# the GitHub repo is only used while that file does not exist yet, and can be left empty.
 FASTDL_URL=https://aidanspiller.github.io/css-fastdl/cstrike
 FASTDL_REPO=AidanSpiller/css-fastdl
 

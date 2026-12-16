@@ -179,3 +179,12 @@ def fastdl_pack(cfg, dest):
         count, total = count + 1, total + out.stat().st_size
     say(f"{count} files ({total / 1e6:.1f} MB) written to {dest}")
     say("Copy the cstrike folder into your FastDL repo, commit and push.")
+
+
+def fastdl_index(folder):
+    """Write index.json, the list of files surfkit reads, into a FastDL folder or a repo holding cstrike/."""
+    root = folder / "cstrike" if (folder / "cstrike").is_dir() else folder
+    if not (root / "maps").is_dir():
+        raise SurfError(f"no maps folder in {root}")
+    (root / maps.INDEX).write_text(maps.build_index(root))
+    say(f"wrote {root / maps.INDEX}. Upload it with the maps.")

@@ -244,12 +244,13 @@ def live(cfg, st, service):
                     add(WARNING, "Map name differs from FastDL", f"The server runs {name}, FastDL has {other}. Upper and lower case matter there, so players cannot download it.",
                         f"Switch to {other} from the Maps list.", ("case", name))
                 else:
-                    add(WARNING, f"{name} is not on FastDL", "Players who do not have this map cannot download it from your GitHub.",
-                        f"Add cstrike/maps/{name}.bsp.bz2 to {cfg['FASTDL_REPO']}.", ("nofastdl", name))
+                    add(WARNING, f"{name} is not on FastDL", "Players who do not have this map cannot download it.",
+                        f"Add cstrike/maps/{name}.bsp.bz2 to {cfg['FASTDL_REPO']}." if cfg["FASTDL_REPO"] else
+                        f"Upload maps/{name}.bsp.bz2 to your FastDL, then update {maps.INDEX} with surfctl fastdl-index.", ("nofastdl", name))
             elif remote is not None:
                 url = f"{cfg['FASTDL_URL'].rstrip('/')}/maps/{quote(name)}.bsp.bz2"
                 if _cached(("head", url), 600, lambda: _reachable(url)) is False:
-                    add(WARNING, f"{name} cannot be downloaded", f"{url} does not answer correctly.", "Check that GitHub Pages is still switched on for the repo.", ("head", name))
+                    add(WARNING, f"{name} cannot be downloaded", f"{url} does not answer correctly.", "Check that GitHub Pages is still switched on for the repo." if cfg["FASTDL_REPO"] else "Check that your FastDL host is up.", ("head", name))
 
     if _cached("update", 900, lambda: server.update_available(cfg)) is True:
         add(CRITICAL, "CS:S has been updated", "Players with the new version cannot join until the server is updated.", "Press Update.")
