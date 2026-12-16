@@ -55,6 +55,18 @@ if [ "$here" != "$ROOT/app" ]; then
   mkdir -p "$ROOT/app.new"
   cp -r "$here"/{surfctl,surfkit,panel,server,vendor,versions.json,systemd,install.sh} "$ROOT/app.new/"
   find "$ROOT/app.new" -name __pycache__ -prune -exec rm -rf {} +
+  # Which version this is, so the panel can tell when GitHub has a newer one. The panel's own updater passes it
+  # in; from a git clone it comes from git.
+  commit=${SURF_COMMIT:-} changed=false
+  if [ -z "$commit" ] && [ -e "$here/.git" ] && command -v git >/dev/null; then
+    commit=$(git -c safe.directory="$here" -C "$here" rev-parse HEAD 2>/dev/null || true)
+    [ -z "$(git -c safe.directory="$here" -C "$here" status --porcelain --untracked-files=no 2>/dev/null)" ] || changed=true
+  fi
+  COMMIT=$commit CHANGED=$changed python3 - "$ROOT/app.new/version.json" <<'PY'
+import json, os, re, sys, time
+commit = os.environ["COMMIT"] if re.fullmatch(r"[0-9a-f]{40}", os.environ["COMMIT"]) else None
+json.dump({"commit": commit, "local_changes": os.environ["CHANGED"] == "true", "installed_at": time.time()}, open(sys.argv[1], "w"))
+PY
   # root-owned: the game server and the panel can run this code but not change it
   chown -R root:root "$ROOT/app.new"
   chmod -R go-w "$ROOT/app.new"
@@ -104,6 +116,10 @@ PANEL_PORT=8080
 # Set with: sudo surfctl panel-password
 PANEL_PASSWORD_HASH=
 
+# 1 = every time the panel starts, install the newest version of this program from GitHub if there is one
+# (as "git pull && sudo ./install.sh" would). Waits while players are on. 0 = only by hand.
+AUTO_UPDATE=1
+
 # How many data backups to keep.
 BACKUP_KEEP=14
 # Internal remote-console password, only used on this machine.
@@ -125,8 +141,8 @@ fi
 
 step "Installing services"
 sctl=$(command -v systemctl)
-printf '%s ALL=(root) NOPASSWD: %s start css-surf.service, %s stop css-surf.service, %s restart css-surf.service, %s reset-failed css-surf.service\n' \
-  "$SURF_USER" "$sctl" "$sctl" "$sctl" "$sctl" > /etc/sudoers.d/css-surf.tmp
+printf '%s ALL=(root) NOPASSWD: %s start css-surf.service, %s stop css-surf.service, %s restart css-surf.service, %s reset-failed css-surf.service, %s start --no-block css-surf-selfupdate.service\n' \
+  "$SURF_USER" "$sctl" "$sctl" "$sctl" "$sctl" "$sctl" > /etc/sudoers.d/css-surf.tmp
 chmod 440 /etc/sudoers.d/css-surf.tmp
 visudo -cqf /etc/sudoers.d/css-surf.tmp || die "sudo rule did not validate"
 mv /etc/sudoers.d/css-surf.tmp /etc/sudoers.d/css-surf

@@ -21,6 +21,7 @@ DEFAULTS = {
     "PANEL_PORT": "8080",
     "PANEL_PASSWORD_HASH": "",
     "BACKUP_KEEP": "14",
+    "AUTO_UPDATE": "1",
     "ROOT": "/opt/css-surf",
     "STATE": "/var/lib/css-surf",
 }
